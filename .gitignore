@@ -1,0 +1,9 @@
+# Build output
+ai-tts-asset-pack.zip
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
