@@ -1,22 +1,37 @@
 #!/bin/bash
 #
-# build-ai-tts-asset-pack.sh
+# build-ai-tts-asset-pack.sh [ABI]
 #
 # Downloads sherpa-onnx native libraries and KittenTTS Nano v0.2 model files,
 # then packages them into a single ZIP for upload to GitHub Releases.
 #
-# Output: ai-tts-asset-pack.zip (~44MB)
+# Usage:
+#   ./build-ai-tts-asset-pack.sh              # builds arm64-v8a (default)
+#   ./build-ai-tts-asset-pack.sh arm64-v8a    # 64-bit ARM (most modern devices)
+#   ./build-ai-tts-asset-pack.sh armeabi-v7a  # 32-bit ARM (older devices)
+#   ./build-ai-tts-asset-pack.sh x86_64       # 64-bit x86 (emulators)
+#   ./build-ai-tts-asset-pack.sh x86          # 32-bit x86 (older emulators)
 #
-# Structure inside the ZIP:
-#   ai_tts_libs/arm64-v8a/libonnxruntime.so
-#   ai_tts_libs/arm64-v8a/libsherpa-onnx-jni.so
-#   ai_tts_models/kitten_nano/model.fp16.onnx
-#   ai_tts_models/kitten_nano/voices.bin
-#   ai_tts_models/kitten_nano/tokens.txt
-#   ai_tts_models/kitten_nano/espeak-ng-data/
+# Output:
+#   ai-tts-asset-pack.zip              (for arm64-v8a)
+#   ai-tts-asset-pack-armeabi-v7a.zip  (for armeabi-v7a)
+#   ai-tts-asset-pack-x86_64.zip       (for x86_64)
+#   ai-tts-asset-pack-x86.zip          (for x86)
 #
 
 set -euo pipefail
+
+TARGET_ABI="${1:-arm64-v8a}"
+
+# Validate ABI
+case "${TARGET_ABI}" in
+    arm64-v8a|armeabi-v7a|x86_64|x86)
+        ;;
+    *)
+        echo "ERROR: Unsupported ABI '${TARGET_ABI}'. Supported: arm64-v8a, armeabi-v7a, x86_64, x86"
+        exit 1
+        ;;
+esac
 
 SHERPA_VERSION="1.12.26"
 MODEL_NAME="kitten-nano-en-v0_2-fp16"
@@ -26,11 +41,18 @@ MODEL_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${
 
 WORK_DIR="$(mktemp -d)"
 OUTPUT_DIR="$(pwd)"
-OUTPUT_FILE="ai-tts-asset-pack.zip"
+
+if [ "${TARGET_ABI}" = "arm64-v8a" ]; then
+    OUTPUT_FILE="ai-tts-asset-pack.zip"
+else
+    OUTPUT_FILE="ai-tts-asset-pack-${TARGET_ABI}.zip"
+fi
 
 echo "=== AI TTS Asset Pack Builder ==="
 echo "Sherpa-ONNX version: v${SHERPA_VERSION}"
 echo "Model: ${MODEL_NAME}"
+echo "Target ABI: ${TARGET_ABI}"
+echo "Output file: ${OUTPUT_FILE}"
 echo "Working directory: ${WORK_DIR}"
 echo ""
 
@@ -53,30 +75,31 @@ echo "  Extracting..."
 tar xjf "${WORK_DIR}/model.tar.bz2" -C "${WORK_DIR}"
 
 # --- Assemble the asset pack structure ---
-echo "[3/4] Assembling asset pack..."
+echo "[3/4] Assembling asset pack for ${TARGET_ABI}..."
 PACK_DIR="${WORK_DIR}/ai-tts-asset-pack"
-mkdir -p "${PACK_DIR}/ai_tts_libs/arm64-v8a"
+mkdir -p "${PACK_DIR}/ai_tts_libs/${TARGET_ABI}"
 mkdir -p "${PACK_DIR}/ai_tts_models/kitten_nano"
 
-# Copy native libs (arm64-v8a only)
-# The android tar extracts to a jniLibs/ directory directly
+# Copy native libs for the target ABI
+# The android tar extracts to a jniLibs/ directory with ABI subdirectories
 LIBS_DIR=""
-if [ -d "${WORK_DIR}/jniLibs/arm64-v8a" ]; then
-    LIBS_DIR="${WORK_DIR}/jniLibs/arm64-v8a"
+if [ -d "${WORK_DIR}/jniLibs/${TARGET_ABI}" ]; then
+    LIBS_DIR="${WORK_DIR}/jniLibs/${TARGET_ABI}"
 else
-    # Fallback: search for the .so files anywhere in the work dir
-    LIBS_DIR=$(find "${WORK_DIR}" -name "libonnxruntime.so" -exec dirname {} \; | head -1)
+    # Fallback: search for the .so files in the target ABI directory
+    LIBS_DIR=$(find "${WORK_DIR}" -path "*/${TARGET_ABI}" -type d | head -1)
 fi
 
 if [ -z "${LIBS_DIR}" ] || [ ! -f "${LIBS_DIR}/libonnxruntime.so" ]; then
-    echo "ERROR: Could not find libonnxruntime.so in extracted archive"
-    echo "Contents of work dir:"
+    echo "ERROR: Could not find libonnxruntime.so for ABI ${TARGET_ABI}"
+    echo "Available ABIs in extracted archive:"
+    find "${WORK_DIR}/jniLibs" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || echo "  (jniLibs not found)"
     find "${WORK_DIR}" -name "*.so" -ls
     exit 1
 fi
 
-cp "${LIBS_DIR}/libonnxruntime.so" "${PACK_DIR}/ai_tts_libs/arm64-v8a/"
-cp "${LIBS_DIR}/libsherpa-onnx-jni.so" "${PACK_DIR}/ai_tts_libs/arm64-v8a/"
+cp "${LIBS_DIR}/libonnxruntime.so" "${PACK_DIR}/ai_tts_libs/${TARGET_ABI}/"
+cp "${LIBS_DIR}/libsherpa-onnx-jni.so" "${PACK_DIR}/ai_tts_libs/${TARGET_ABI}/"
 
 # Copy model files
 MODEL_DIR="${WORK_DIR}/${MODEL_NAME}"
@@ -104,6 +127,7 @@ zip -r "${OUTPUT_DIR}/${OUTPUT_FILE}" ai_tts_libs ai_tts_models
 echo ""
 echo "=== Done ==="
 echo "Output: ${OUTPUT_DIR}/${OUTPUT_FILE}"
+echo "ABI: ${TARGET_ABI}"
 echo ""
 echo "Contents:"
 unzip -l "${OUTPUT_DIR}/${OUTPUT_FILE}" | tail -1

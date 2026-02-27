@@ -1,11 +1,14 @@
 # android-ai-tts-assets
 
-Pre-packaged [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) native libraries and [KittenTTS Nano](https://huggingface.co/KittenML/kitten-tts-nano-0.2) model files for on-device AI text-to-speech on Android (arm64-v8a).
+Pre-packaged [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) native libraries and [KittenTTS Nano](https://huggingface.co/KittenML/kitten-tts-nano-0.2) model files for on-device AI text-to-speech on Android.
+
+**Supported ABIs:** arm64-v8a, armeabi-v7a, x86_64, x86
 
 ## What's Inside
 
-The asset pack ZIP contains everything an Android app needs to run neural TTS locally:
+The asset pack ZIP contains everything an Android app needs to run neural TTS locally. Separate asset packs are provided per ABI:
 
+**arm64-v8a** (modern 64-bit ARM devices):
 ```
 ai_tts_libs/
 └── arm64-v8a/
@@ -20,29 +23,95 @@ ai_tts_models/
     └── espeak-ng-data/            (~2MB)
 ```
 
-**Total size:** ~44MB
+**armeabi-v7a** (older 32-bit ARM devices):
+```
+ai_tts_libs/
+└── armeabi-v7a/
+    ├── libonnxruntime.so          (~11MB)
+    └── libsherpa-onnx-jni.so     (~3MB)
+
+ai_tts_models/
+└── kitten_nano/
+    ├── model.fp16.onnx            (~20MB)
+    ├── voices.bin                 (~3MB)
+    ├── tokens.txt                 (~50KB)
+    └── espeak-ng-data/            (~2MB)
+```
+
+**x86_64** (64-bit x86 emulators):
+```
+ai_tts_libs/
+└── x86_64/
+    ├── libonnxruntime.so          (~18MB)
+    └── libsherpa-onnx-jni.so     (~17MB)
+
+ai_tts_models/
+└── kitten_nano/
+    ├── model.fp16.onnx            (~20MB)
+    ├── voices.bin                 (~3MB)
+    ├── tokens.txt                 (~50KB)
+    └── espeak-ng-data/            (~2MB)
+```
+
+**x86** (32-bit x86 emulators):
+```
+ai_tts_libs/
+└── x86/
+    ├── libonnxruntime.so          (~16MB)
+    └── libsherpa-onnx-jni.so     (~14MB)
+
+ai_tts_models/
+└── kitten_nano/
+    ├── model.fp16.onnx            (~20MB)
+    ├── voices.bin                 (~3MB)
+    ├── tokens.txt                 (~50KB)
+    └── espeak-ng-data/            (~2MB)
+```
+
+**Total sizes:** ~44MB (arm64-v8a), ~39MB (armeabi-v7a), ~63MB (x86_64), ~55MB (x86)
 
 ## Quick Start
 
 ### 1. Download the asset pack
 
-Grab `ai-tts-asset-pack.zip` from the [Releases](../../releases) page.
+Grab the appropriate asset pack for your target ABI from the [Releases](../../releases) page:
+- `ai-tts-asset-pack.zip` — arm64-v8a (modern 64-bit ARM devices)
+- `ai-tts-asset-pack-armeabi-v7a.zip` — armeabi-v7a (older 32-bit ARM devices)
+- `ai-tts-asset-pack-x86_64.zip` — x86_64 (64-bit x86 emulators)
+- `ai-tts-asset-pack-x86.zip` — x86 (32-bit x86 emulators)
 
 ### 2. Build it yourself
 
 ```bash
+# Build for arm64-v8a (default, modern devices)
 ./scripts/build-ai-tts-asset-pack.sh
+
+# Build for armeabi-v7a (older 32-bit ARM devices)
+./scripts/build-ai-tts-asset-pack.sh armeabi-v7a
+
+# Build for x86_64 (64-bit emulators)
+./scripts/build-ai-tts-asset-pack.sh x86_64
+
+# Build for x86 (32-bit emulators)
+./scripts/build-ai-tts-asset-pack.sh x86
 ```
 
-This downloads the latest sherpa-onnx Android native libraries (v1.12.26) and KittenTTS Nano v0.2 model, then packages them into a single ZIP.
+This downloads the latest sherpa-onnx Android native libraries (v1.12.26) and KittenTTS Nano v0.2 model, then packages them into a single ZIP for the specified ABI.
 
 ### 3. Use in your Android app
 
-Load the native libraries at runtime:
+Detect the device ABI and load the appropriate native libraries at runtime:
 
 ```kotlin
-System.load("${modelDir}/../ai_tts_libs/arm64-v8a/libonnxruntime.so")
-System.load("${modelDir}/../ai_tts_libs/arm64-v8a/libsherpa-onnx-jni.so")
+import android.os.Build
+
+// Detect device ABI (supports arm64-v8a, armeabi-v7a, x86_64, x86)
+val deviceAbi = Build.SUPPORTED_ABIS.firstOrNull { 
+    it in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+} ?: throw UnsupportedOperationException("Unsupported ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+
+System.load("${modelDir}/../ai_tts_libs/${deviceAbi}/libonnxruntime.so")
+System.load("${modelDir}/../ai_tts_libs/${deviceAbi}/libsherpa-onnx-jni.so")
 ```
 
 Initialize and generate speech:
@@ -82,7 +151,7 @@ KittenTTS Nano v0.2 provides 8 speaker voices (sid 0–7):
 
 ## Requirements
 
-- Android arm64-v8a device
+- Android device with arm64-v8a, armeabi-v7a, x86_64, or x86 ABI
 - `curl`, `tar`, `zip` (for building the asset pack)
 
 ## Versions
